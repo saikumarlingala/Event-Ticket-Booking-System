@@ -41,8 +41,13 @@ export function EventDetailsPage() {
 
     void fetchDetails(eventId);
 
+    const intervalId = window.setInterval(() => {
+      void fetchDetails(eventId);
+    }, 5000);
+
     return () => {
       isMounted = false;
+      window.clearInterval(intervalId);
     };
   }, [eventId, refreshTick]);
 
@@ -166,6 +171,7 @@ export function EventDetailsPage() {
           event={event}
           onClose={() => setIsBookOpen(false)}
           onSuccess={handleBookingSuccess}
+          onEventUpdated={(updated) => setEvent(updated)}
         />
       )}
     </div>

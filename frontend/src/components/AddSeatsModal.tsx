@@ -15,9 +15,11 @@ export function AddSeatsModal({
   onClose,
   onUpdated,
 }: AddSeatsModalProps) {
-  const [seats, setSeats] = useState<number>(25);
+  const [seatsInput, setSeatsInput] = useState<string>('25');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
+
+  const seats = seatsInput ? Number.parseInt(seatsInput, 10) : 0;
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -77,12 +79,19 @@ export function AddSeatsModal({
             </label>
             <input
               id="add-seats-count"
-              type="number"
-              min={1}
-              step={1}
+              type="text"
+              inputMode="numeric"
+              pattern="[1-9][0-9]*"
+              placeholder="1"
               required
-              value={seats}
-              onChange={(e) => setSeats(Number(e.target.value))}
+              value={seatsInput}
+              onChange={(e) => {
+                setError('');
+                const sanitized = e.target.value
+                  .replace(/\D/g, '')
+                  .replace(/^0+/, '');
+                setSeatsInput(sanitized);
+              }}
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
             />
           </div>

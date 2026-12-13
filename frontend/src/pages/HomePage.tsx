@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertBanner } from '../components/AlertBanner';
 import { BookTicketModal } from '../components/BookTicketModal';
@@ -25,9 +25,15 @@ export function HomePage() {
   const { events, isLoading, error, setError, fetchEvents } = useEvents(false);
 
   const [filters, setFilters] = useState<EventSearchParams>(INITIAL_FILTERS);
+  const [appliedFilters, setAppliedFilters] = useState<EventSearchParams>(INITIAL_FILTERS);
+  const appliedFiltersRef = useRef<EventSearchParams>(INITIAL_FILTERS);
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
   const [successMessage, setSuccessMessage] = useState<string>('');
   const [health, setHealth] = useState<HealthCheckResponse | null>(null);
+
+  useEffect(() => {
+    appliedFiltersRef.current = appliedFilters;
+  }, [appliedFilters]);
 
   useEffect(() => {
     void getHealthStatus()
@@ -36,17 +42,26 @@ export function HomePage() {
   }, []);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      void fetchEvents();
-    }
+    if (!isAuthenticated) return;
+    void fetchEvents(appliedFiltersRef.current);
+
+    const intervalId = window.setInterval(() => {
+      void fetchEvents(appliedFiltersRef.current, { silent: true });
+    }, 5000);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
   }, [isAuthenticated, fetchEvents]);
 
   function handleSearch() {
+    setAppliedFilters(filters);
     void fetchEvents(filters);
   }
 
   function handleReset() {
     setFilters(INITIAL_FILTERS);
+    setAppliedFilters(INITIAL_FILTERS);
     void fetchEvents();
   }
 
@@ -55,7 +70,7 @@ export function HomePage() {
     setSuccessMessage(
       `Confirmed ${booking.tickets} ticket(s) for "${booking.event_name}".`,
     );
-    void fetchEvents(filters);
+    void fetchEvents(appliedFiltersRef.current);
   }
 
   if (authLoading) {
@@ -199,6 +214,9 @@ export function HomePage() {
           event={selectedEvent}
           onClose={() => setSelectedEvent(null)}
           onSuccess={handleBookingSuccess}
+          onEventUpdated={() => {
+            void fetchEvents(appliedFiltersRef.current, { silent: true });
+          }}
         />
       )}
     </div>

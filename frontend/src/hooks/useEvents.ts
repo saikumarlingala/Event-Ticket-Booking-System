@@ -15,15 +15,22 @@ function hasActiveFilters(filters: EventSearchParams): boolean {
   );
 }
 
+interface FetchOptions {
+  silent?: boolean;
+}
+
 export function useEvents(includePast = false) {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
 
   const fetchEvents = useCallback(
-    async (filters?: EventSearchParams) => {
-      setIsLoading(true);
-      setError('');
+    async (filters?: EventSearchParams, options?: FetchOptions) => {
+      const silent = options?.silent ?? false;
+      if (!silent) {
+        setIsLoading(true);
+        setError('');
+      }
       try {
         const data =
           filters && hasActiveFilters(filters)
@@ -31,9 +38,13 @@ export function useEvents(includePast = false) {
             : await eventService.getEvents(includePast);
         setEvents(data);
       } catch (err) {
-        setError(extractApiErrorMessage(err, 'Failed to load events.'));
+        if (!silent) {
+          setError(extractApiErrorMessage(err, 'Failed to load events.'));
+        }
       } finally {
-        setIsLoading(false);
+        if (!silent) {
+          setIsLoading(false);
+        }
       }
     },
     [includePast],

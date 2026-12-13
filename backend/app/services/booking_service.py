@@ -22,6 +22,30 @@ def _parse_booking_object_id(booking_id: str) -> ObjectId:
         ) from exc
 
 
+def _raise_unavailable_booking_error(event_doc: dict[str, Any] | None, now) -> None:
+    """Raise a clear HTTP error explaining why a booking could not proceed."""
+    if not event_doc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Event not found.",
+        )
+    if ensure_utc(event_doc["date_time"]) <= now:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot book tickets for an event that has already started or passed.",
+        )
+    seats_left = int(event_doc["seats_available"])
+    if seats_left <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No seats available. This event is sold out.",
+        )
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail=f"Only {seats_left} ticket(s) remaining. Please adjust your quantity.",
+    )
+
+
 def book_tickets(
     db: Database,
     user_id: str,
@@ -41,21 +65,12 @@ def book_tickets(
 
     # Pre-check gives clear domain errors before attempting atomic reservation.
     existing_event = events.find_one({"_id": event_oid})
-    if not existing_event:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Event not found.",
-        )
-    if ensure_utc(existing_event["date_time"]) <= now:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot book tickets for an event that has already started or passed.",
-        )
-    if int(existing_event["seats_available"]) < tickets:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Requested number of tickets exceeds available seats.",
-        )
+    if (
+        not existing_event
+        or ensure_utc(existing_event["date_time"]) <= now
+        or int(existing_event["seats_available"]) < tickets
+    ):
+        _raise_unavailable_booking_error(existing_event, now)
 
     # Atomic guard prevents concurrent bookings from overselling seats.
     updated_event = events.find_one_and_update(
@@ -73,20 +88,7 @@ def book_tickets(
 
     if not updated_event:
         latest_event = events.find_one({"_id": event_oid})
-        if not latest_event:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Event not found.",
-            )
-        if ensure_utc(latest_event["date_time"]) <= utc_now():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot book tickets for an event that has already started or passed.",
-            )
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Requested number of tickets exceeds available seats.",
-        )
+        _raise_unavailable_booking_error(latest_event, utc_now())
 
     unit_price = float(updated_event["ticket_price"])
     total_price = round(unit_price * tickets, 2)
